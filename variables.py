@@ -47,6 +47,41 @@ SONICSTANDINGSTATE = 0
 # état qui définie quel image du gif on affiche
 DUCKSTATE = 0
 
+########################
+#SYSTEME DE DIFFICULTE#
+########################
+# Coefficient de difficulté (1.0 - 5.0)
+DifficultyCoefficient = 5.0
+# Timer pour le calcul du PPM
+ppm_timer = time()
+# PPM actuel
+current_PPM = 0.0
+# Variables pour le calcul du PPM
+last_5s_score = 0
+last_5s_damage = 0
+last_5s_dodges = 0
+# Variables pour stocker les valeurs précédentes
+previous_score = 0
+previous_damage = 0
+previous_dodges = 0
+
+# Variables pour le système de vague programmatique
+wave_timer = time()
+wave_interval = 10.0  # Intervalle de base entre les vagues (en secondes)
+
+# Variables pour le système de transition environnementale
+# Musique de fond
+current_music_volume = 0.18
+music_volume_target = 0.18
+# Effet de brouillard
+current_fog_density = 0.0
+fog_density_target = 0.0
+# Effet de teinte
+current_tint_color = (0, 0, 0)
+tint_color_target = (0, 0, 0)
+# Timer pour les transitions
+environment_transition_timer = time()
+
 ############
 #LES IMAGES#
 ############

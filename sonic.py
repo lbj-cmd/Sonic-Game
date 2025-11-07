@@ -8,6 +8,9 @@ class Sonic(Entity):
         self.health = 3
         self.speed = (0,0)
         self.position = self.rect.topleft
+        # Compteurs pour le calcul du PPM
+        self.damage_count = 0
+        self.dodge_count = 0
 
     def sonic_pos_restriction(self,zone):
         """restriction of sonic"""
