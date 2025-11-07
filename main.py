@@ -32,6 +32,7 @@ except ModuleNotFoundError:
         Téléchargez le avec la commande ci-contre : pip install pygame""")
 from functions import animate_gif, play_sound
 
+PLAYING = True
 while PLAYING:
     ACCELERATION = SCORE / 2
     ACCELERATION = min(ACCELERATION, 666)
@@ -240,9 +241,34 @@ while PLAYING:
     #LES ENNEMIES#
     ##############
     enemies_to_pop = []
+    
+    # 创建环境对象
+    class Environment:
+        def __init__(self):
+            self.enemies = enemies
+            self.width = width
+            self.height = height
+            self.current_time = time()
+    
+    environment = Environment()
+    
+    # 分配敌人角色（群体智能）
+    from enemy import assign_enemy_roles
+    assign_enemy_roles()
+    
+    # 协调群体攻击
+    from enemy import coordinate_group_attack
+    coordinate_group_attack(sonic_jump_rect)
+    
     for enemy in enemies:
         if not enemy.moving():
             enemy.run(mobs_speed)
+        
+        # 更新AI决策
+        ai_state = enemy.get_ai_state()
+        enemy.update_ai(sonic_jump_rect, environment, time())
+        print(f"AI decision: {enemy.action}, reason: {ai_state}")
+        
         enemy.change_position(tick)
         # si un coeur touche sonic
         if enemy.rect.colliderect(sonic_jump_rect.rect) and enemy.category == "heart":
@@ -285,6 +311,9 @@ while PLAYING:
     else:
         sonic_jump_rect.change_speed((0, -1300 - ACCELERATION))
         start_jump = time()
+    
+    # 更新Sonic的速度属性，用于AI学习
+    sonic_jump_rect.update_velocity()
     ############
     #LES TEXTES#
     ############
