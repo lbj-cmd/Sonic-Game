@@ -32,7 +32,6 @@ except ModuleNotFoundError:
         Téléchargez le avec la commande ci-contre : pip install pygame""")
 from functions import animate_gif, play_sound
 
-PLAYING = True
 while PLAYING:
     ACCELERATION = SCORE / 2
     ACCELERATION = min(ACCELERATION, 666)
@@ -242,51 +241,44 @@ while PLAYING:
     ##############
     enemies_to_pop = []
     
-    # 创建环境对象
-    class Environment:
-        def __init__(self):
-            self.enemies = enemies
-            self.width = width
-            self.height = height
-            self.current_time = time()
+    # Apply wind force
+    wind_strength = 0.1 * ACCELERATION
+    wind_force = (wind_strength, 0)  # Wind blowing to the left
     
-    environment = Environment()
-    
-    # 分配敌人角色（群体智能）
-    from enemy import assign_enemy_roles
-    assign_enemy_roles()
-    
-    # 协调群体攻击
-    from enemy import coordinate_group_attack
-    coordinate_group_attack(sonic_jump_rect)
-    
+    # Step physics for all enemies
     for enemy in enemies:
         if not enemy.moving():
             enemy.run(mobs_speed)
-        
-        # 更新AI决策
-        ai_state = enemy.get_ai_state()
-        enemy.update_ai(sonic_jump_rect, environment, time())
-        print(f"AI decision: {enemy.action}, reason: {ai_state}")
-        
-        enemy.change_position(tick)
-        # si un coeur touche sonic
-        if enemy.rect.colliderect(sonic_jump_rect.rect) and enemy.category == "heart":
-            if time() - best_score_time > 0.5:
-                play_sound(HEALINGPATH, 0.1)
-            if sonic_1_rect.health < 6:
-                sonic_1_rect.health += 1
-            HEALING = True
-            enemies_to_pop.append(enemies.index(enemy))
-        # si un ennemie touche sonic ...
-        elif enemy.rect.colliderect(sonic_jump_rect.rect):
-            if time() - best_score_time > 0.5:
-                play_sound(DAMAGEPATH, 0.1)
-            DAMAGE = True
-            sonic_1_rect.health -= 1
-            enemies_to_pop.append(enemies.index(enemy))
-        # si un ennemie atteind le mur
-        elif enemy.enemy_restriction():
+        enemy.change_position(tick, wind_force=wind_force)
+    
+    # Step physics for Sonic
+    sonic_jump_rect.change_position(tick, wind_force=wind_force)
+    
+    # Check collisions using custom check_collision method
+    for enemy in enemies:
+        # Check collision between Sonic and enemy
+        collision, impact_force = sonic_jump_rect.check_collision(enemy)
+        if collision:
+            # Log collision as per test case 1
+            print(f"Collision detected: {sonic_jump_rect.__class__.__name__} vs {enemy.__class__.__name__}, force: {impact_force}")
+            
+            if enemy.category == "heart":
+                if time() - best_score_time > 0.5:
+                    play_sound(HEALINGPATH, 0.1)
+                if sonic_1_rect.health < 6:
+                    sonic_1_rect.health += 1
+                HEALING = True
+                enemies_to_pop.append(enemies.index(enemy))
+            elif enemy.category != "heart":
+                if time() - best_score_time > 0.5:
+                    play_sound(DAMAGEPATH, 0.1)
+                DAMAGE = True
+                sonic_1_rect.health -= 1
+                enemies_to_pop.append(enemies.index(enemy))
+    
+    # Check if enemies reached the wall
+    for enemy in enemies:
+        if enemy.enemy_restriction():
             enemies_to_pop.append(enemies.index(enemy))
 
         ####################
@@ -305,15 +297,9 @@ while PLAYING:
     #################
     #GESTION DU SAUT#
     #################
-    # si on est en cours de saut -> on change la position, sinon on redescend
-    if time() - start_jump < TIMEJUMP:
+    # Jump logic is now handled by PyBullet physics
+    if JUMPING:
         sonic_jump_rect.change_position(tick)
-    else:
-        sonic_jump_rect.change_speed((0, -1300 - ACCELERATION))
-        start_jump = time()
-    
-    # 更新Sonic的速度属性，用于AI学习
-    sonic_jump_rect.update_velocity()
     ############
     #LES TEXTES#
     ############
@@ -348,12 +334,19 @@ while PLAYING:
     ####################
     # on restreint les positions de sonic
     sonic_jump_rect.sonic_pos_restriction(sonic_rect)
-    # si la speed est passé à 0 -> le saut n'est plus actif
-    if sonic_jump_rect.speed[1] == 0:
+    # Check if jump is still active
+    from entity import p
+    velocity, _ = p.getBaseVelocity(sonic_jump_rect.rigid_body)
+    if velocity[2] <= 0.1:  # If vertical velocity is near zero
         JUMPING = False
+    
+    # Log physics update as per test case 2
+    position, _ = p.getBasePositionAndOrientation(sonic_jump_rect.rigid_body)
+    print(f"Physics update: velocity={velocity}, position={position}")
 
-    if sonic_jump_rect.speed[1] < 0:
-        sonic_jump_rect.change_speed((0, -50))
+    # Add wind force
+    wind_strength = 0.1 * ACCELERATION  # Wind increases with speed
+    sonic_jump_rect.change_speed((wind_strength, 0))
 
     # si on saute on affiche sonicJump
     if JUMPING and not LOST:

@@ -4,7 +4,7 @@ import pickle
 import pygame
 
 pygame.display.init()
-window_size = (800, 600)
+window_size = pygame.display.get_desktop_sizes()[0]
 screen = pygame.display.set_mode(window_size)
 width = window_size[0]
 height = window_size[1]
