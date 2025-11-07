@@ -1,10 +1,8 @@
 """main page"""
-from random import randint, uniform, choice
+from random import randint, uniform
 from time import time
 
 from enemy import Enemy
-from boss import Boss
-from squad import SquadManager
 from high_scores_screen import screen_scores
 from register import (BESTSCORE, NAMEID, PLAYING, SCORE, height, pickle,
                       scores, screen, width)
@@ -25,222 +23,18 @@ from variables import (BESTSCOREBEATEN, BESTSCOREPATH, DAMAGE, DAMAGEPATH,
                        scores_screen_surface, sonic_1_rect, sonic_jump_rect,
                        sonic_jump_surface, sonic_rect, start_jump, states_duck,
                        states_sonic, time_gif, time_gif_duck, time_score_sound,
-                       time_spawn, timer, DifficultyCoefficient, ppm_timer,
-                       current_PPM, last_5s_score, last_5s_damage, last_5s_dodges,
-                       previous_score, previous_damage, previous_dodges, wave_timer, wave_interval,
-                       current_music_volume, music_volume_target, current_fog_density, fog_density_target,
-                       current_tint_color, tint_color_target, environment_transition_timer)
-
-# Définition des types d'ennemis et leurs attributs de base
-enemy_types = {
-    "littleMob": {
-        "surface": rock_surface,
-        "position": (width, height - 200),
-        "base_speed": 800,
-        "base_health": 1,
-        "spawn_weight": 4  # Poids de spawn (plus élevé = plus probable)
-    },
-    "mediumMob": {
-        "surface": states_duck[DUCKSTATE],
-        "position": (width, height - 200),
-        "base_speed": 850,
-        "base_health": 2,
-        "spawn_weight": 3
-    },
-    "bigMob": {
-        "surface": enemy_spike_surface,
-        "position": (width, height - 200),
-        "base_speed": 750,
-        "base_health": 3,
-        "spawn_weight": 2
-    },
-    "flyingMob": {
-        "surface": enemy_bird_surface,
-        "position": (width, 300),
-        "base_speed": 900,
-        "base_health": 1,
-        "spawn_weight": 2
-    },
-    "eliteMob": {
-        "surface": enemy_spike_surface,  # Utiliser une surface différente pour les élites si disponible
-        "position": (width, height - 200),
-        "base_speed": 950,
-        "base_health": 5,
-        "spawn_weight": 0  # Débloqué seulement à partir de DifficultyCoefficient >= 2.0
-    }
-}
-
-# Fonction de génération de vague programmatique
-def generate_wave(difficulty_coefficient):
-    """Génère une vague d'ennemis basée sur le coefficient de difficulté"""
-    # Calcul du nombre d'ennemis dans la vague
-    base_enemy_count = 1
-    enemy_count = int(base_enemy_count * difficulty_coefficient)
-    enemy_count = max(1, min(enemy_count, 5))  # Limiter entre 1 et 5 ennemis par vague
-    
-    # Ajuster les poids de spawn en fonction de la difficulté
-    adjusted_enemy_types = enemy_types.copy()
-    
-    # Débloquer les ennemis élites à partir de difficulté >= 2.0
-    if difficulty_coefficient >= 2.0:
-        adjusted_enemy_types["eliteMob"]["spawn_weight"] = 1 + int(difficulty_coefficient - 2.0)
-    
-    # Ajuster les poids en fonction de la difficulté
-    for enemy_type in adjusted_enemy_types.values():
-        enemy_type["spawn_weight"] = max(0, enemy_type["spawn_weight"])
-    
-    # Créer une liste pondérée des types d'ennemis
-    weighted_enemy_list = []
-    for enemy_type, attributes in adjusted_enemy_types.items():
-        weighted_enemy_list.extend([enemy_type] * attributes["spawn_weight"])
-    
-    # Si la liste est vide, utiliser les ennemis de base
-    if not weighted_enemy_list:
-        weighted_enemy_list = ["littleMob", "mediumMob", "bigMob", "flyingMob"]
-    
-    # Générer les ennemis
-    generated_enemies = []
-    for _ in range(enemy_count):
-        # Choisir un type d'ennemi aléatoirement selon les poids
-        enemy_type = choice(weighted_enemy_list)
-        attributes = adjusted_enemy_types[enemy_type]
-        
-        # Calculer les attributs ajustés en fonction de la difficulté
-        speed_multiplier = 1 + (difficulty_coefficient / 10)
-        adjusted_speed = attributes["base_speed"] * speed_multiplier
-        adjusted_health = attributes["base_health"] * difficulty_coefficient
-        
-        # Créer l'ennemi
-        enemy = Enemy(
-            attributes["surface"].get_rect(topleft=attributes["position"]),
-            attributes["surface"],
-            enemy_type
-        )
-        
-        # Ajouter les attributs ajustés à l'ennemi
-        enemy.health = adjusted_health
-        enemy.base_speed = adjusted_speed
-        
-        generated_enemies.append(enemy)
-    
-    return generated_enemies
-
-# Fonction pour calculer les cibles environnementales en fonction de la difficulté
-def calculate_environment_targets(difficulty_coefficient):
-    """Calcule les cibles pour les transitions environnementales basées sur la difficulté"""
-    global music_volume_target, fog_density_target, tint_color_target
-    
-    # Ajuster le volume de la musique
-    # Plus la difficulté est élevée, plus la musique est forte
-    music_volume_target = 0.18 + (difficulty_coefficient - 1.0) * 0.04
-    music_volume_target = min(0.3, music_volume_target)  # Limiter à 0.3
-    
-    # Ajuster la densité du brouillard
-    # Plus la difficulté est élevée, plus le brouillard est dense
-    fog_density_target = 0.0 + (difficulty_coefficient - 1.0) * 0.05
-    fog_density_target = min(0.2, fog_density_target)  # Limiter à 0.2
-    
-    # Ajuster la teinte de l'écran
-    # Plus la difficulté est élevée, plus l'écran devient rougeâtre
-    red_tint = int((difficulty_coefficient - 1.0) * 30)
-    red_tint = min(100, red_tint)  # Limiter à 100
-    tint_color_target = (red_tint, 0, 0)
-
-# Fonction pour appliquer les transitions environnementales de manière smooth
-def apply_environment_transitions():
-    """Applique les transitions environnementales de manière smooth"""
-    global current_music_volume, current_fog_density, current_tint_color
-    
-    # Transition smooth pour le volume de la musique
-    if abs(current_music_volume - music_volume_target) > 0.01:
-        current_music_volume += (music_volume_target - current_music_volume) * 0.1
-        pygame.mixer.music.set_volume(current_music_volume)
-    
-    # Transition smooth pour la densité du brouillard
-    if abs(current_fog_density - fog_density_target) > 0.005:
-        current_fog_density += (fog_density_target - current_fog_density) * 0.1
-    
-    # Transition smooth pour la teinte
-    if current_tint_color != tint_color_target:
-        r = int(current_tint_color[0] + (tint_color_target[0] - current_tint_color[0]) * 0.1)
-        g = int(current_tint_color[1] + (tint_color_target[1] - current_tint_color[1]) * 0.1)
-        b = int(current_tint_color[2] + (tint_color_target[2] - current_tint_color[2]) * 0.1)
-        current_tint_color = (r, g, b)
+                       time_spawn, timer)
 
 try:
     import pygame
 except ModuleNotFoundError:
-    print("""Vous n'avez pas téléchargé le module pygame ! 
+    print("""Vous n'avez pas téléchargé le module pygame ! \n
         Téléchargez le avec la commande ci-contre : pip install pygame""")
 from functions import animate_gif, play_sound
 
-# Initialisation de pygame
-pygame.init()
-pygame.mixer.init()
-
-# Chargement des musiques
-pygame.mixer.music.load("assets/musics/sonic_theme.mp3")
-pygame.mixer.music.set_volume(0.18)
-pygame.mixer.music.play(-1)  # -1 pour jouer en boucle
-
-# Initialiser les cibles environnementales en fonction du coefficient de difficulté initial
-calculate_environment_targets(DifficultyCoefficient)
-
-# Initialisation du gestionnaire de squads
-squad_manager = SquadManager()
-
-# Variables pour le système de boss
-boss_spawned = False
-boss_spawn_score = 5000  # Score à partir duquel le boss apparaît
-current_boss = None
-
+PLAYING = True
 while PLAYING:
-    # Calcul du PPM toutes les 5 secondes
-    current_time = time()
-    if current_time - ppm_timer >= 5.0:
-        # Calcul du score des dernières 5 secondes
-        last_5s_score = SCORE - previous_score
-        # Calcul des dégâts des dernières 5 secondes
-        last_5s_damage = sonic_1_rect.damage_count - previous_damage
-        # Calcul des esquives des dernières 5 secondes
-        last_5s_dodges = sonic_1_rect.dodge_count - previous_dodges
-        
-        # Calcul du PPM
-        current_PPM = (last_5s_score * 1.5) + (last_5s_damage * -2.0) + (last_5s_dodges * 1.0)
-        
-        # Ajustement du coefficient de difficulté
-        # Utilisation d'une interpolation linéaire pour un ajustement smooth
-        target_difficulty = DifficultyCoefficient
-        
-        if current_PPM > 0:
-            # Augmenter la difficulté
-            target_difficulty += current_PPM * 0.01
-        else:
-            # Diminuer la difficulté
-            target_difficulty += current_PPM * 0.02
-        
-        # Limiter la difficulté entre 1.0 et 5.0
-        target_difficulty = max(1.0, min(5.0, target_difficulty))
-        
-        # Ajustement smooth (interpolation linéaire)
-        DifficultyCoefficient += (target_difficulty - DifficultyCoefficient) * 0.1
-        
-        # Mise à jour des variables précédentes
-        previous_score = SCORE
-        previous_damage = sonic_1_rect.damage_count
-        previous_dodges = sonic_1_rect.dodge_count
-        
-        # Réinitialiser le timer
-        ppm_timer = current_time
-        
-        # Mettre à jour les cibles environnementales en fonction de la nouvelle difficulté
-        calculate_environment_targets(DifficultyCoefficient)
-        
-        # Affichage des logs pour le test
-        print(f"PPM: {current_PPM}, DifficultyCoefficient changed to: {DifficultyCoefficient}")
-    
-    # Calcul de l'accélération basée sur la difficulté
-    ACCELERATION = SCORE / 2 + (DifficultyCoefficient - 1.0) * 100
+    ACCELERATION = SCORE / 2
     ACCELERATION = min(ACCELERATION, 666)
     #####################
     #ACTIONS DES TOUCHES#
@@ -293,65 +87,84 @@ while PLAYING:
                     FALLINGSPEED = ACCELERATION
                 sonic_jump_rect.change_speed((0, -500 - FALLINGSPEED / 1.3))
     ################
-    #SYSTEME DE VAGUES#
+    #SPAWN DES MOBS#
     ################
-    # Génération de vague programmatique
-    current_time = time()
-    if current_time - wave_timer >= wave_interval and not LOST:
-        # Générer une nouvelle vague d'ennemis
-        new_enemies = generate_wave(DifficultyCoefficient)
-        enemies.extend(new_enemies)
-        
-        # Ajuster l'intervalle entre les vagues en fonction de la difficulté
-        # Plus la difficulté est élevée, plus les vagues sont fréquentes
-        wave_interval = max(5.0, 10.0 - (DifficultyCoefficient - 1.0) * 1.0)
-        
-        # Réinitialiser le timer
-        wave_timer = current_time
-        
-        # Affichage des logs pour le test
-        print(f"Nouvelle vague générée ! Difficulté: {DifficultyCoefficient}, Nombre d'ennemis: {len(new_enemies)}")
-    
-    # Gestion du spawn des coeurs (reste inchangé)
-    if time() >= time_spawn + 2.0 + uniform(-0.5, 0.5) and not LOST:
+    # on fait spawn les mobs, avec un délais qui empêche les situations impossibles
+    mobs_speed = 850 + ACCELERATION
+    delay_mobs = 150 * 4.8/mobs_speed
+    if time() >= time_spawn+delay_mobs+uniform(-0.05, 0.7) and not LOST:
+        rand = randint(1, 10)
+        EASTEREGG = -1
         try:
             CHECKHEART = enemies[len(enemies)-1].category != "heart"
             CHECKHEART2 = enemies[len(enemies)-2].category != "heart"
         except IndexError:
             CHECKHEART = False
-        
-        # Déterminer la probabilité de spawn d'un coeur en fonction de la santé du joueur
         if sonic_1_rect.health == 1:
             random_heart = randint(1, 25)
+            EASTEREGG = randint(1, 1000)
         elif sonic_1_rect.health == 2:
             random_heart = randint(1, 55)
         elif sonic_1_rect.health == 3:
             random_heart = randint(1, 100)
-        else:
+        if sonic_1_rect.health == 4:
             random_heart = randint(1, 200)
-        
+        if rand <= 7:
+            if 0 < rand <= 2:
+                enemies.append(Enemy(
+                    rock_surface.get_rect(topleft=(
+                        width,
+                        height - 200)
+                    ),
+                    rock_surface, "littleMob")
+                )
+            elif 2 < rand <= 4:
+                enemies.append(Enemy(
+                    states_duck[DUCKSTATE].get_rect(topleft=(
+                        width,
+                        height - 200)
+                    ),
+                    states_duck[DUCKSTATE], "mediumMob")
+                )
+            else:
+                enemies.append(Enemy(
+                    enemy_spike_surface.get_rect(topleft=(
+                        width,
+                        height - 200)
+                    ),
+                    enemy_spike_surface,  "bigMob")
+                )
+        else:
+            enemies.append(Enemy(
+                enemy_bird_surface.get_rect(topleft=(
+                    width,
+                    300
+                )
+                ),
+                enemy_bird_surface, "flyingMob")
+            )
         if random_heart == 1 and CHECKHEART and CHECKHEART2:
             enemies.append(Enemy(
-                heart_surface.get_rect(topleft=(width, height - randint(200, 700))),
-                heart_surface, "heart"))
-        
+                heart_surface.get_rect(topleft=(
+                    width,
+                    height - randint(200, 700)
+                )
+                ),
+                heart_surface, "heart")
+            )
+        if EASTEREGG == 1:
+            for i in range(4):
+                enemies.append(Enemy(heart_surface.get_rect(topleft=(
+                    width,
+                    height - randint(200, 700)
+                )
+                ),
+                    heart_surface, "heart")
+                )
         time_spawn = time()
-    
-    # Gestion du spawn du boss
-    if not boss_spawned and SCORE >= boss_spawn_score and not LOST:
-        # Créer le boss avec la difficulté actuelle
-        boss_surface = enemy_spike_surface  # Utiliser une surface appropriée pour le boss
-        boss_rect = boss_surface.get_rect(topleft=(width + 500, height - 300))
-        current_boss = Boss(boss_rect, boss_surface, DifficultyCoefficient)
-        boss_spawned = True
-        print(f"BOSS spawned at DiffCo: {DifficultyCoefficient}, HP set to: {current_boss.health}")
 
     # tick de la frame
     tick = timer.tick(200) / 1000
-    
-    # Appliquer les transitions environnementales
-    apply_environment_transitions()
-    
     ###################################
     #LES FONDS --> LES DEGATS ET HEALS#
     ###################################
@@ -367,7 +180,7 @@ while PLAYING:
         effect_time = time()
         DAMAGE = False
         HEALING = False
-    
+
     ############
     #LES SCORES#
     ############
@@ -375,7 +188,8 @@ while PLAYING:
     if not LOST:
         SCORE = int(round((time() - score_timer) * 10, 0))
         if BESTSCOREBEATEN:
-            score_surface = score_live_font.render(f"{SCORE}", True, (255, 195, 36))
+            score_surface = score_live_font.render(
+                f"{SCORE}", True, (255, 195, 36))
         else:
             score_surface = score_live_font.render(f"{SCORE}", True, (0, 0, 0))
     if BESTSCORE < SCORE:
@@ -427,9 +241,34 @@ while PLAYING:
     #LES ENNEMIES#
     ##############
     enemies_to_pop = []
+    
+    # 创建环境对象
+    class Environment:
+        def __init__(self):
+            self.enemies = enemies
+            self.width = width
+            self.height = height
+            self.current_time = time()
+    
+    environment = Environment()
+    
+    # 分配敌人角色（群体智能）
+    from enemy import assign_enemy_roles
+    assign_enemy_roles()
+    
+    # 协调群体攻击
+    from enemy import coordinate_group_attack
+    coordinate_group_attack(sonic_jump_rect)
+    
     for enemy in enemies:
         if not enemy.moving():
             enemy.run(mobs_speed)
+        
+        # 更新AI决策
+        ai_state = enemy.get_ai_state()
+        enemy.update_ai(sonic_jump_rect, environment, time())
+        print(f"AI decision: {enemy.action}, reason: {ai_state}")
+        
         enemy.change_position(tick)
         # si un coeur touche sonic
         if enemy.rect.colliderect(sonic_jump_rect.rect) and enemy.category == "heart":
@@ -462,37 +301,7 @@ while PLAYING:
                 0.08, 2, time_gif_duck, DUCKSTATE)
     for i in enemies_to_pop:
         enemies.pop(i)
-    
-    # Gestion du boss
-    if boss_spawned and current_boss and not LOST:
-        # Mettre à jour le boss
-        game_state = {
-            "player": sonic_jump_rect,
-            "current_time": time(),
-            "delta_time": tick,
-            "enemies": enemies
-        }
-        current_boss.update(game_state)
-        
-        # Vérifier la collision entre le boss et le joueur
-        if current_boss.rect.colliderect(sonic_jump_rect.rect):
-            if time() - best_score_time > 0.5:
-                play_sound(DAMAGEPATH, 0.1)
-            DAMAGE = True
-            sonic_1_rect.health -= 1
-        
-        # Afficher le boss
-        current_boss.display(screen)
-        
-        # Vérifier si le boss est mort
-        if current_boss.health <= 0:
-            boss_spawned = False
-            current_boss = None
-            print("BOSS defeated!")
 
-    # Mise à jour du gestionnaire de squads
-    squad_manager.update(tick)
-    
     #################
     #GESTION DU SAUT#
     #################
@@ -502,6 +311,9 @@ while PLAYING:
     else:
         sonic_jump_rect.change_speed((0, -1300 - ACCELERATION))
         start_jump = time()
+    
+    # 更新Sonic的速度属性，用于AI学习
+    sonic_jump_rect.update_velocity()
     ############
     #LES TEXTES#
     ############
@@ -569,21 +381,6 @@ while PLAYING:
             screen.blit(grass_surface, grass_surface.get_rect(
                 topright=(width, height - 200)))
             screen.blit(grass_surface, grass_surface.get_rect(
-            topleft=(0, height - 200)))
-    
-    # Appliquer l'effet de teinte en fonction de la difficulté
-    if current_tint_color != (0, 0, 0):
-        tint_surface = pygame.Surface(screen.get_size())
-        tint_surface.set_alpha(50)  # Opacité de la teinte
-        tint_surface.fill(current_tint_color)
-        screen.blit(tint_surface, (0, 0))
-    
-    # Appliquer l'effet de brouillard en fonction de la difficulté
-    if current_fog_density > 0:
-        fog_surface = pygame.Surface(screen.get_size())
-        fog_color = (200, 200, 200)
-        fog_surface.fill(fog_color)
-        fog_surface.set_alpha(int(current_fog_density * 255))
-        screen.blit(fog_surface, (0, 0))
+                topleft=(0, height - 200)))
     pygame.display.flip()
 pygame.display.quit()
