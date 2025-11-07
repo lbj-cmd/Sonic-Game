@@ -6,11 +6,36 @@ from entity import Entity
 class Enemy(Entity):
     """init an enemy"""
     def __init__(self, rect, surface, category):
-        Entity.__init__(self, rect)
+        # Set physical properties based on enemy category
+        if category == "littleMob":  # Rock
+            mass = 2.0
+            friction = 0.8
+            restitution = 0.2
+        elif category == "mediumMob":  # Duck
+            mass = 1.5
+            friction = 0.6
+            restitution = 0.3
+        elif category == "bigMob":  # Spike
+            mass = 3.0
+            friction = 0.9
+            restitution = 0.1
+        elif category == "flyingMob":  # Bird
+            mass = 0.5
+            friction = 0.3
+            restitution = 0.4
+        elif category == "heart":  # Heart
+            mass = 0.2
+            friction = 0.1
+            restitution = 0.5
+        else:
+            # Default values
+            mass = 1.0
+            friction = 0.5
+            restitution = 0.0
+        
+        Entity.__init__(self, rect, mass, friction, restitution)
         self.category = category
         self.surface = surface
-        self.speed = (0,0)
-        self.position = self.rect.topleft
 
     def enemy_restriction(self):
         """return true if enemy left his rect restriction"""
